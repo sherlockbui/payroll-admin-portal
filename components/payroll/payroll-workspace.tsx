@@ -25,9 +25,11 @@ import { useToast, useUserRole } from "@/components/providers";
 import { getPayrollStatuses, getWorkflowStage, statusConfig } from "@/components/payroll/payroll-config";
 import { Badge, Button, Modal, MonthPicker, ProjectSelect, StatusBadge, TablePaginationFooter } from "@/components/ui";
 import { formatCurrency, formatDate, formatMonthYear } from "@/lib/utils";
-import { usePayrollPeriods, useSyncTimesheet, useCalculatePayroll, useApprovedTimesheets, usePayrollProjects } from "@/lib/hooks/use-payroll";
-import { api } from "@/lib/api";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { UnassignedGroupsWarningModal } from "@/components/payroll/unassigned-groups-warning-modal";
+import { usePayrollPeriods, useSyncTimesheet, useCheckUnassignedGroups, useCalculatePayroll, useApprovedTimesheets, usePayrollProjects } from "@/lib/hooks/use-payroll";
+import { PayrollApiError } from "@/lib/payroll-api";
+import type { UnassignedGroupEmployee } from "@/lib/payroll-types";
 
 const generationSteps = [
   "Kiểm tra trạng thái bảng công",
@@ -55,9 +57,16 @@ export function PayrollWorkspacePage() {
   const [generating, setGenerating] = useState(false);
   const [generationProgress, setGenerationProgress] = useState(0);
   const [generationStep, setGenerationStep] = useState(0);
+  const [unassignedWarning, setUnassignedWarning] = useState<{
+    open: boolean;
+    periodId: number | null;
+    count: number;
+    employees: UnassignedGroupEmployee[];
+  }>({ open: false, periodId: null, count: 0, employees: [] });
 
   const { notify } = useToast();
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const [year, month] = monthFilter ? monthFilter.split("-").map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1];
 
@@ -122,6 +131,7 @@ export function PayrollWorkspacePage() {
   const totalPayrolls = periodsData?.total || 0;
 
   const syncMutation = useSyncTimesheet();
+  const checkUnassignedMutation = useCheckUnassignedGroups();
   const calculateMutation = useCalculatePayroll();
 
   const handleOpenCreateModal = () => {
@@ -138,6 +148,7 @@ export function PayrollWorkspacePage() {
     setGenerating(true);
     setGenerationProgress(10);
     setGenerationStep(0);
+    let syncedPeriodId: number | null = null;
     try {
       // Step 1: Kiểm tra trạng thái bảng công
       setGenerationStep(0);
@@ -162,13 +173,37 @@ export function PayrollWorkspacePage() {
       });
 
       const periodId = res?.payrollPeriodId ?? res?.id ?? res?.data?.payrollPeriodId ?? res?.data?.id;
+      syncedPeriodId = periodId ? Number(periodId) : null;
 
-      // Step 5: Chạy tính toán bảng lương (Trigger Calculation)
+      // Step 5: Kiểm tra nhân viên chưa phân nhóm & chạy tính toán bảng lương
       setGenerationStep(4);
       setGenerationProgress(90);
-      if (periodId) {
+      if (syncedPeriodId) {
+        let hasUnassigned = false;
+        try {
+          const checkRes = await checkUnassignedMutation.mutateAsync({ id: syncedPeriodId });
+          if (checkRes?.hasUnassignedEmployees) {
+            hasUnassigned = true;
+            setCreateOpen(false);
+            queryClient.invalidateQueries({ queryKey: ["payroll-periods"] });
+            setUnassignedWarning({
+              open: true,
+              periodId: syncedPeriodId,
+              count: checkRes.unassignedCount ?? checkRes.unassignedEmployees?.length ?? 0,
+              employees: checkRes.unassignedEmployees || [],
+            });
+          }
+        } catch {
+          // Fallback to calculatePayroll check
+        }
+
+        if (hasUnassigned) {
+          return;
+        }
+
         await calculateMutation.mutateAsync({
-          id: Number(periodId),
+          id: syncedPeriodId,
+          confirmUnassignedEmployees: false,
         });
       }
 
@@ -176,15 +211,50 @@ export function PayrollWorkspacePage() {
       await new Promise((resolve) => window.setTimeout(resolve, 350));
       setCreateOpen(false);
       notify("Đã tạo và tính toán bảng lương thành công");
-      if (periodId) {
-        router.push(`/payroll/${periodId}`);
+      if (syncedPeriodId) {
+        router.push(`/payroll/${syncedPeriodId}`);
       }
     } catch (error: any) {
+      if (
+        syncedPeriodId &&
+        error instanceof PayrollApiError &&
+        error.status === 400 &&
+        (error.details?.hasUnassignedEmployees || Array.isArray(error.details?.unassignedEmployees))
+      ) {
+        const list = Array.isArray(error.details?.unassignedEmployees)
+          ? error.details.unassignedEmployees
+          : [];
+        setCreateOpen(false);
+        queryClient.invalidateQueries({ queryKey: ["payroll-periods"] });
+        setUnassignedWarning({
+          open: true,
+          periodId: syncedPeriodId,
+          count: error.details?.unassignedCount ?? list.length,
+          employees: list,
+        });
+        return;
+      }
       notify(error.message || "Không thể tạo và tính toán bảng lương.", "error");
     } finally {
       setGenerating(false);
       setGenerationProgress(0);
       setGenerationStep(0);
+    }
+  };
+
+  const handleConfirmUnassignedGenerate = async () => {
+    if (!unassignedWarning.periodId) return;
+    const targetPeriodId = unassignedWarning.periodId;
+    try {
+      await calculateMutation.mutateAsync({
+        id: targetPeriodId,
+        confirmUnassignedEmployees: true,
+      });
+      setUnassignedWarning({ open: false, periodId: null, count: 0, employees: [] });
+      notify("Đã tạo và tính toán bảng lương thành công (NV chưa phân nhóm có lương = 0)");
+      router.push(`/payroll/${targetPeriodId}`);
+    } catch (error: any) {
+      notify(error?.message || "Không thể tính toán bảng lương.", "error");
     }
   };
 
@@ -517,6 +587,15 @@ export function PayrollWorkspacePage() {
           </div>
         )}
       </Modal>
+
+      <UnassignedGroupsWarningModal
+        open={unassignedWarning.open}
+        onOpenChange={(open) => setUnassignedWarning((prev) => ({ ...prev, open }))}
+        unassignedCount={unassignedWarning.count}
+        unassignedEmployees={unassignedWarning.employees}
+        isCalculating={calculateMutation.isPending}
+        onConfirmCalculate={() => void handleConfirmUnassignedGenerate()}
+      />
     </>
   );
 }

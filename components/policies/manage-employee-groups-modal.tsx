@@ -10,7 +10,6 @@ import {
   Loader2,
   Pencil,
   Plus,
-  RotateCcw,
   Save,
   Search,
   Trash2,
@@ -25,10 +24,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/providers";
 import { Badge, Button, LoadingBlock, Modal, TablePaginationFooter, usePortalContainer } from "@/components/ui";
 import { api } from "@/lib/api";
-import { resetMockDatabase } from "@/lib/mock-db";
 import type { Employee, ProjectEmployeeGroup } from "@/lib/types";
 import { hideGsLoading, showGsLoading } from "@/lib/utils";
 import { ImportEmployeeGroupsModal } from "./import-employee-groups-modal";
+import { WorkingStatusBadge } from "./working-status-badge";
 
 interface ManageEmployeeGroupsModalProps {
   projectId: string;
@@ -289,6 +288,7 @@ export function ManageEmployeeGroupsModal({
 
   // Active Category / Group Filter ("all" | "unassigned" | groupId)
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [workingStatusFilter, setWorkingStatusFilter] = useState<"all" | "ACTIVE" | "TRANSFERRED" | "RESIGNED">("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
@@ -344,13 +344,14 @@ export function ManageEmployeeGroupsModal({
   }, [selectedCategory]);
 
   const employeesQuery = useQuery({
-    queryKey: ["project-employees", projectId, isAssignedParam, groupIdParam, page, pageSize, debouncedSearch],
+    queryKey: ["project-employees", projectId, isAssignedParam, groupIdParam, workingStatusFilter, page, pageSize, debouncedSearch],
     queryFn: () =>
       api.getProjectEmployees(projectId, {
         pageIndex: page,
         pageSize: pageSize,
         isAssigned: isAssignedParam,
         groupId: groupIdParam,
+        workingStatus: workingStatusFilter !== "all" ? workingStatusFilter : undefined,
         search: debouncedSearch || undefined,
       }),
     enabled: isOpen && !!projectId,
@@ -365,12 +366,21 @@ export function ManageEmployeeGroupsModal({
         pageSize: 1,
         isAssigned: false,
       }),
-    enabled: isOpen && !!projectId,
+    enabled:
+      isOpen &&
+      !!projectId &&
+      employeesQuery.data !== undefined &&
+      employeesQuery.data.totalUnassignedEmployees === undefined,
   });
 
   const groups = useMemo(() => groupsQuery.data ?? [], [groupsQuery.data]);
   const employees = useMemo(() => employeesQuery.data?.items ?? [], [employeesQuery.data]);
-  const totalUnassignedCount = unassignedCountQuery.data?.totalRow ?? 0;
+  const totalAllCount = employeesQuery.data?.totalAllEmployees ?? employeesQuery.data?.totalRow ?? 0;
+  const totalUnassignedCount =
+    employeesQuery.data?.totalUnassignedEmployees ?? unassignedCountQuery.data?.totalRow ?? 0;
+  const totalActiveCount = employeesQuery.data?.totalActiveEmployees;
+  const totalTransferredCount = employeesQuery.data?.totalTransferredEmployees;
+  const totalResignedCount = employeesQuery.data?.totalResignedEmployees;
 
   // Group Helper Map
   const groupMap = useMemo(() => {
@@ -734,7 +744,7 @@ export function ManageEmployeeGroupsModal({
                         <span>Tất cả nhân sự</span>
                       </div>
                       <span className="text-[11px] font-mono text-muted">
-                        {employeesQuery.data?.totalRow ?? 0} nhân sự
+                        {totalAllCount} nhân sự
                       </span>
                     </button>
 
@@ -941,6 +951,40 @@ export function ManageEmployeeGroupsModal({
                   </Button>
                 </div>
 
+                {/* Working Status Filter Pills */}
+                <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                  {(
+                    [
+                      { key: "all", label: "Tất cả", count: employeesQuery.data?.totalAllEmployees },
+                      { key: "ACTIVE", label: "Đang làm việc", count: totalActiveCount },
+                      { key: "TRANSFERRED", label: "Đã chuyển dự án", count: totalTransferredCount },
+                      { key: "RESIGNED", label: "Đã nghỉ việc", count: totalResignedCount },
+                    ] as const
+                  ).map((item) => {
+                    const active = workingStatusFilter === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          setWorkingStatusFilter(item.key);
+                          setPage(1);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+                          active
+                            ? "bg-primary/10 text-primary border-primary/30"
+                            : "bg-secondary/40 text-muted border-border/50 hover:text-foreground hover:bg-secondary"
+                        }`}
+                      >
+                        <span>{item.label}</span>
+                        {typeof item.count === "number" && (
+                          <span className="ml-1 font-mono opacity-80">({item.count})</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
                 {/* Employees Table Container (Fixed Flex Height) */}
                 {employeesQuery.isFetching && employees.length === 0 ? (
                   <div className="py-16 px-4 flex flex-col items-center justify-center text-center rounded-2xl bg-secondary/30 border border-border/70 space-y-2 flex-1 min-h-0">
@@ -1008,11 +1052,15 @@ export function ManageEmployeeGroupsModal({
                                       className="w-7 h-7 rounded-full object-cover shrink-0 border border-border/60 bg-secondary"
                                     />
                                     <div className="space-y-0.5 min-w-0">
-                                      <div className="flex items-center gap-1.5">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
                                         <span className="font-semibold text-xs text-foreground truncate block">
                                           {emp.name}
                                         </span>
                                         {formatGenderBadge(emp.gender)}
+                                        <WorkingStatusBadge
+                                          workingStatus={emp.workingStatus}
+                                          isCurrentProject={emp.isCurrentProject}
+                                        />
                                       </div>
                                       <span className="text-[11px] font-mono text-muted block">
                                         {emp.code}
@@ -1098,25 +1146,11 @@ export function ManageEmployeeGroupsModal({
                 </div>
               </div>
             ) : (
-              <>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs text-muted hover:text-foreground gap-1.5"
-                  onClick={() => {
-                    resetMockDatabase();
-                    queryClient.invalidateQueries();
-                    notify("Đã làm mới và nạp lại toàn bộ dữ liệu mẫu thành công!");
-                  }}
-                  title="Khôi phục toàn bộ nhóm và nhân sự mẫu về mặc định"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" /> Nạp lại dữ liệu mẫu
-                </Button>
+              <div className="flex justify-end w-full">
                 <Button variant="secondary" onClick={onClose}>
                   Đóng
                 </Button>
-              </>
+              </div>
             )}
           </div>
         </div>

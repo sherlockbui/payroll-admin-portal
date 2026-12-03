@@ -29,6 +29,7 @@ import {
   getPayrollStatuses,
 } from "@/components/payroll/payroll-config";
 import { PayrollFullTable } from "@/components/payroll/payroll-full-table";
+import { UnassignedGroupsWarningModal } from "@/components/payroll/unassigned-groups-warning-modal";
 import { Badge, Button, Modal, StatusBadge, TablePaginationFooter, UserAvatar } from "@/components/ui";
 import { cn, formatCurrency, formatDate, formatDateTime, formatMonthYear, formatNumberVN } from "@/lib/utils";
 
@@ -41,11 +42,12 @@ import {
   useRejectWorkflow,
   useConfirmationStats,
   useResolveDispute,
+  useCheckUnassignedGroups,
   useCalculatePayroll,
   usePreviewRevenue,
 } from "@/lib/hooks/use-payroll";
-import { payrollApi } from "@/lib/payroll-api";
-import type { PayrollPeriod, WorkflowStep, WorkflowInstance, ConfirmationStatus, ConfirmationItem, ConfirmationStats, DisputeRecord, PreviewRevenueResult } from "@/lib/payroll-types";
+import { payrollApi, PayrollApiError } from "@/lib/payroll-api";
+import type { PayrollPeriod, WorkflowStep, WorkflowInstance, ConfirmationStatus, ConfirmationItem, ConfirmationStats, DisputeRecord, PreviewRevenueResult, UnassignedGroupEmployee } from "@/lib/payroll-types";
 
 type DetailTab = "overview" | "workflow";
 
@@ -116,6 +118,12 @@ export function PayrollDetailPage({ payrollId }: { payrollId: string }) {
   const [calculatingPhase, setCalculatingPhase] = useState<"idle" | "running">("idle");
   const [calcProgress, setCalcProgress] = useState(0);
   const [calcStep, setCalcStep] = useState(0);
+  const [unassignedWarning, setUnassignedWarning] = useState<{
+    open: boolean;
+    count: number;
+    employees: UnassignedGroupEmployee[];
+    employeeCodes?: string[];
+  }>({ open: false, count: 0, employees: [] });
 
   // Queries
   const { data: run, isLoading: isRunLoading } = usePayrollDetail(id);
@@ -130,6 +138,7 @@ export function PayrollDetailPage({ payrollId }: { payrollId: string }) {
   const submitMut = useSubmitWorkflow();
   const approveMut = useApproveWorkflow();
   const rejectMut = useRejectWorkflow();
+  const checkUnassignedMut = useCheckUnassignedGroups();
   const calculateMut = useCalculatePayroll();
   const previewMut = usePreviewRevenue();
 
@@ -164,9 +173,30 @@ export function PayrollDetailPage({ payrollId }: { payrollId: string }) {
     });
   };
 
-  const handleConfirmCalculate = async () => {
-    const codes = confirmCalculateModal.employeeCodes;
+  const handleConfirmCalculate = async (overrideCodes?: string[], confirmUnassigned = false) => {
+    const codes = overrideCodes ?? confirmCalculateModal.employeeCodes;
     const isSelectedGroup = Boolean(codes && codes.length > 0);
+
+    if (!confirmUnassigned) {
+      try {
+        const checkRes = await checkUnassignedMut.mutateAsync({
+          id,
+          employeeCodes: isSelectedGroup ? codes : undefined,
+        });
+        if (checkRes?.hasUnassignedEmployees) {
+          setConfirmCalculateModal({ open: false });
+          setUnassignedWarning({
+            open: true,
+            count: checkRes.unassignedCount ?? checkRes.unassignedEmployees?.length ?? 0,
+            employees: checkRes.unassignedEmployees || [],
+            employeeCodes: codes,
+          });
+          return;
+        }
+      } catch {
+        // Fallback to POST /calculate which also validates unassigned employees
+      }
+    }
 
     setCalculatingPhase("running");
     setCalcProgress(6);
@@ -192,6 +222,7 @@ export function PayrollDetailPage({ payrollId }: { payrollId: string }) {
       const res = await calculateMut.mutateAsync({
         id,
         employeeCodes: isSelectedGroup ? codes : undefined,
+        confirmUnassignedEmployees: confirmUnassigned,
       });
 
       isCompleted = true;
@@ -202,6 +233,7 @@ export function PayrollDetailPage({ payrollId }: { payrollId: string }) {
       await new Promise((r) => setTimeout(r, 450));
 
       setConfirmCalculateModal({ open: false });
+      setUnassignedWarning({ open: false, count: 0, employees: [] });
       setCalculatingPhase("idle");
 
       const count = res?.totalCalculated ?? (isSelectedGroup ? codes!.length : run?.totalEmployees);
@@ -218,6 +250,23 @@ export function PayrollDetailPage({ payrollId }: { payrollId: string }) {
       isCompleted = true;
       setCalculatingPhase("idle");
       setConfirmCalculateModal({ open: false });
+
+      if (
+        !confirmUnassigned &&
+        e instanceof PayrollApiError &&
+        e.status === 400 &&
+        (e.details?.hasUnassignedEmployees || Array.isArray(e.details?.unassignedEmployees))
+      ) {
+        const list = Array.isArray(e.details?.unassignedEmployees) ? e.details.unassignedEmployees : [];
+        setUnassignedWarning({
+          open: true,
+          count: e.details?.unassignedCount ?? list.length,
+          employees: list,
+          employeeCodes: codes,
+        });
+        return;
+      }
+
       notify(e.message || "Lỗi khi tính toán bảng lương", "error");
     } finally {
       setCalcProgress(0);
@@ -367,6 +416,13 @@ export function PayrollDetailPage({ payrollId }: { payrollId: string }) {
   const canViewSensitive = role === "accountant" || role === "payment_accountant";
 
   const { periodStatus } = getPayrollStatuses(run, timelineData);
+  const periodName = (
+    matrixData?.periodName ||
+    (matrixData as any)?.PeriodName ||
+    run.periodName ||
+    (run as any)?.PeriodName ||
+    ""
+  ).trim();
 
   return (
     <>
@@ -375,12 +431,31 @@ export function PayrollDetailPage({ payrollId }: { payrollId: string }) {
           <div className="payroll-detail-title">
             <Link href="/payroll" className="payroll-back-link"><ArrowLeft />Danh sách bảng lương</Link>
             <div className="payroll-detail-title-row">
-              <h1>{run.periodCode}</h1>
+              <h1>{periodName || run.periodCode}</h1>
               <StatusBadge tone={periodStatus.tone}>
                 {periodStatus.label}
               </StatusBadge>
             </div>
-            <p>{run.projectCode} · {run.projectName} · {run.month}/{run.year}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+              {periodName && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-secondary/80 border border-border/70 font-mono text-[11px] font-semibold text-foreground">
+                  {run.periodCode}
+                </span>
+              )}
+              <span>
+                Dự án:{" "}
+                <strong className="font-medium text-foreground">
+                  {run.projectCode} — {run.projectName}
+                </strong>
+              </span>
+              <span className="text-border">•</span>
+              <span>
+                Kỳ:{" "}
+                <strong className="font-medium text-foreground">
+                  {run.month}/{run.year}
+                </strong>
+              </span>
+            </div>
           </div>
           <div className="payroll-detail-header-action flex items-center gap-2">
             <small className="mr-2">Ngày tạo: {formatDate(run.createdAt)}</small>
@@ -816,11 +891,11 @@ export function PayrollDetailPage({ payrollId }: { payrollId: string }) {
               </Button>
               <Button
                 variant="primary"
-                disabled={calculateMut.isPending}
-                onClick={handleConfirmCalculate}
+                disabled={calculateMut.isPending || checkUnassignedMut.isPending}
+                onClick={() => handleConfirmCalculate()}
               >
-                <RefreshCw />
-                Xác nhận tính lại
+                <RefreshCw className={checkUnassignedMut.isPending ? "spin" : ""} />
+                {checkUnassignedMut.isPending ? "Đang kiểm tra..." : "Xác nhận tính lại"}
               </Button>
             </>
           )
@@ -897,6 +972,20 @@ export function PayrollDetailPage({ payrollId }: { payrollId: string }) {
           </div>
         )}
       </Modal>
+
+      <UnassignedGroupsWarningModal
+        open={unassignedWarning.open}
+        onOpenChange={(open) => setUnassignedWarning((prev) => ({ ...prev, open }))}
+        unassignedCount={unassignedWarning.count}
+        unassignedEmployees={unassignedWarning.employees}
+        isCalculating={calculateMut.isPending || calculatingPhase === "running"}
+        onConfirmCalculate={() => {
+          const codes = unassignedWarning.employeeCodes;
+          setUnassignedWarning((prev) => ({ ...prev, open: false }));
+          setConfirmCalculateModal({ open: true, employeeCodes: codes });
+          void handleConfirmCalculate(codes, true);
+        }}
+      />
     </>
   );
 }

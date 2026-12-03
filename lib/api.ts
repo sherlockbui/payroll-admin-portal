@@ -613,6 +613,12 @@ export const api = {
       totalRow,
       pageIndex: currentPageIndex,
       pageSize: currentPageSize,
+      totalAllEmployees: typeof dataObj.totalAllEmployees === "number" ? dataObj.totalAllEmployees : undefined,
+      totalAssignedEmployees: typeof dataObj.totalAssignedEmployees === "number" ? dataObj.totalAssignedEmployees : undefined,
+      totalUnassignedEmployees: typeof dataObj.totalUnassignedEmployees === "number" ? dataObj.totalUnassignedEmployees : undefined,
+      totalActiveEmployees: typeof dataObj.totalActiveEmployees === "number" ? dataObj.totalActiveEmployees : undefined,
+      totalResignedEmployees: typeof dataObj.totalResignedEmployees === "number" ? dataObj.totalResignedEmployees : undefined,
+      totalTransferredEmployees: typeof dataObj.totalTransferredEmployees === "number" ? dataObj.totalTransferredEmployees : undefined,
     };
   },
   addPoliciesToProject: async (
@@ -903,8 +909,20 @@ export const api = {
       search?: string;
       isAssigned?: boolean;
       groupId?: number | string;
+      workingStatus?: string;
     }
-  ): Promise<{ items: Employee[]; totalRow: number; pageIndex: number; pageSize: number }> => {
+  ): Promise<{
+    items: Employee[];
+    totalRow: number;
+    pageIndex: number;
+    pageSize: number;
+    totalAllEmployees?: number;
+    totalAssignedEmployees?: number;
+    totalUnassignedEmployees?: number;
+    totalActiveEmployees?: number;
+    totalResignedEmployees?: number;
+    totalTransferredEmployees?: number;
+  }> => {
     const rawBaseUrl = getApiBaseUrl();
     const baseUrl = (rawBaseUrl && rawBaseUrl.trim().length > 0 ? rawBaseUrl : "https://bruh.thanhf.dev/api/").replace(/\/+$/, "").replace(/\/api\/?$/, "");
     const token = getAuthToken();
@@ -925,6 +943,9 @@ export const api = {
       String(params.groupId) !== "unassigned"
     ) {
       query.set("groupId", String(params.groupId));
+    }
+    if (params?.workingStatus && params.workingStatus !== "all") {
+      query.set("workingStatus", params.workingStatus);
     }
 
     const url = `${baseUrl}/api/web/payroll/projects/${projectId}/employees?${query.toString()}`;
@@ -974,6 +995,22 @@ export const api = {
       const parsedGroupId = (rawGroupId !== null && rawGroupId !== undefined && String(rawGroupId).trim() !== "" && String(rawGroupId) !== "0")
         ? String(rawGroupId)
         : undefined;
+      const rawWorkingStatus = item.workingStatus ?? item.WorkingStatus;
+      const normalizedWorkingStatus = rawWorkingStatus ? String(rawWorkingStatus).toUpperCase() : undefined;
+      const isCurrentProj =
+        item.isCurrentProject !== undefined
+          ? Boolean(item.isCurrentProject)
+          : item.IsCurrentProject !== undefined
+            ? Boolean(item.IsCurrentProject)
+            : undefined;
+      const derivedStatus: Employee["status"] =
+        normalizedWorkingStatus === "RESIGNED" || item.status === "TERMINATED" || item.status === "resigned"
+          ? "resigned"
+          : normalizedWorkingStatus === "ACTIVE" || normalizedWorkingStatus === "TRANSFERRED" || item.status === "ACTIVE" || item.status === "active"
+            ? "active"
+            : isCurrentProj !== undefined
+              ? "active"
+              : "probation";
 
       return {
         id: String(code || item.id || item.employeeId || ""),
@@ -989,7 +1026,9 @@ export const api = {
         position: item.positionName || item.position || "",
         joinDate: item.joinDate || "",
         resignationDate: item.resignationDate || undefined,
-        status: (item.status === "ACTIVE" || item.status === "active") ? "active" : (item.status === "TERMINATED" || item.status === "resigned") ? "resigned" : "probation",
+        status: derivedStatus,
+        workingStatus: normalizedWorkingStatus,
+        isCurrentProject: isCurrentProj,
         groupId: parsedGroupId,
         groupName: rawGroupName ? String(rawGroupName) : undefined,
       };
@@ -1000,6 +1039,12 @@ export const api = {
       totalRow,
       pageIndex: currentPageIndex,
       pageSize: currentPageSize,
+      totalAllEmployees: typeof dataObj.totalAllEmployees === "number" ? dataObj.totalAllEmployees : undefined,
+      totalAssignedEmployees: typeof dataObj.totalAssignedEmployees === "number" ? dataObj.totalAssignedEmployees : undefined,
+      totalUnassignedEmployees: typeof dataObj.totalUnassignedEmployees === "number" ? dataObj.totalUnassignedEmployees : undefined,
+      totalActiveEmployees: typeof dataObj.totalActiveEmployees === "number" ? dataObj.totalActiveEmployees : undefined,
+      totalResignedEmployees: typeof dataObj.totalResignedEmployees === "number" ? dataObj.totalResignedEmployees : undefined,
+      totalTransferredEmployees: typeof dataObj.totalTransferredEmployees === "number" ? dataObj.totalTransferredEmployees : undefined,
     };
   },
 
@@ -3604,10 +3649,16 @@ export const api = {
         response.status
       );
     }
+    const serverCount =
+      typeof resJson?.data?.updatedCount === "number"
+        ? resJson.data.updatedCount
+        : typeof resJson?.data === "number"
+          ? resJson.data
+          : codes.length;
     return {
       success: true,
-      message: resJson?.message || `Đã phân bổ ${codes.length} nhân viên vào nhóm thành công`,
-      updatedCount: codes.length,
+      message: resJson?.message || `Đã phân bổ ${serverCount} nhân viên vào nhóm thành công`,
+      updatedCount: serverCount,
     };
   },
   getActivityLogs: async (params?: { projectId?: string; module?: ActivityLogModule; q?: string }): Promise<ActivityLogItem[]> => {
@@ -4340,6 +4391,8 @@ export const api = {
     const items: EmployeePolicyListItemDto[] = rawItems.map((item: any) => ({
       employeeCode: item.employeeCode || "",
       employeeName: item.employeeName || "",
+      workingStatus: item.workingStatus ? String(item.workingStatus).toUpperCase() : undefined,
+      isCurrentProject: item.isCurrentProject !== undefined ? Boolean(item.isCurrentProject) : undefined,
       policyGroupId: item.policyGroupId !== null && item.policyGroupId !== undefined ? Number(item.policyGroupId) : null,
       policyGroupName: item.policyGroupName || null,
       basicSalary: item.basicSalary !== null && item.basicSalary !== undefined ? Number(item.basicSalary) : null,

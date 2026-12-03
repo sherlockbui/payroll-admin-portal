@@ -29,6 +29,7 @@ import {
   usePortalContainer,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { WorkingStatusBadge } from "@/components/policies/working-status-badge";
 import type {
   EmployeePolicyDetailDto,
   EmployeePolicyDetailItemDto,
@@ -881,9 +882,15 @@ export function EmployeePoliciesSubtab({
                         {/* Employee Info */}
                         <td>
                           <div className="employee-cell-info">
-                            <span className="employee-cell-name font-semibold text-foreground">
-                              {item.employeeName || "—"}
-                            </span>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="employee-cell-name font-semibold text-foreground">
+                                {item.employeeName || "—"}
+                              </span>
+                              <WorkingStatusBadge
+                                workingStatus={item.workingStatus}
+                                isCurrentProject={item.isCurrentProject}
+                              />
+                            </div>
                             <span className="employee-cell-sub">
                               <span className="employee-code-badge">{item.employeeCode}</span>
                               {item.effectiveFrom && (

@@ -62,6 +62,18 @@ export function useSyncTimesheet() {
   });
 }
 
+export function useCheckUnassignedGroups() {
+  return useMutation({
+    mutationFn: ({
+      id,
+      employeeCodes,
+    }: {
+      id: number;
+      employeeCodes?: string[] | null;
+    }) => payrollApi.checkUnassignedGroups(id, employeeCodes),
+  });
+}
+
 export function useCalculatePayroll() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -69,13 +81,15 @@ export function useCalculatePayroll() {
       id,
       employeeCodes,
       employeeCode,
+      confirmUnassignedEmployees = false,
     }: {
       id: number;
       employeeCodes?: string[] | null;
       employeeCode?: string | null;
+      confirmUnassignedEmployees?: boolean;
     }) => {
       const codes = employeeCodes ?? (employeeCode ? [employeeCode] : null);
-      return payrollApi.calculatePayroll(id, codes);
+      return payrollApi.calculatePayroll(id, codes, confirmUnassignedEmployees);
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["payroll-period", variables.id] });

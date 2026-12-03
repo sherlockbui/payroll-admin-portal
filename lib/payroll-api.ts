@@ -12,6 +12,7 @@ import type {
   WorkflowTimeline,
   ConfirmationStats,
   PreviewRevenueResult,
+  UnassignedGroupCheckResult,
 } from "./payroll-types";
 
 
@@ -20,6 +21,7 @@ export class PayrollApiError extends Error {
     message: string,
     public code: string,
     public status: number,
+    public details?: any,
   ) {
     super(message);
   }
@@ -55,7 +57,8 @@ async function payrollRequest<T>(endpoint: string, init?: RequestInit): Promise<
 
   if (!response.ok || !payload.success) {
     const errorCode = payload.error?.code || payload.code || "UNKNOWN";
-    throw new PayrollApiError(payload.message || "Yêu cầu thất bại", errorCode, response.status);
+    const errorDetails = payload.error?.details ?? payload.details;
+    throw new PayrollApiError(payload.message || "Yêu cầu thất bại", errorCode, response.status, errorDetails);
   }
 
   return { data: payload.data, meta: payload.meta };
@@ -132,15 +135,41 @@ export const payrollApi = {
 
   // 1.3 Xem thông tin chi tiết 1 kỳ lương
   getPeriodDetail: (id: number) =>
-    payrollRequest<PayrollPeriod>(`/periods/${id}`).then((res) => res.data),
+    payrollRequest<PayrollPeriod>(`/periods/${id}`).then((res) => {
+      const data: any = res.data || {};
+      return {
+        ...data,
+        periodName: data.periodName ?? data.PeriodName ?? null,
+      } as PayrollPeriod;
+    }),
 
   // 2.1 Đồng bộ dữ liệu từ Bảng công đã duyệt
   syncTimesheet: (payload: { projectTimesheetId: number; payrollPeriodId?: number; forceResetManual?: boolean }) =>
     payrollRequest<any>("/periods/sync-timesheet", { method: "POST", body: JSON.stringify(payload) }).then((res) => res.data),
 
-  // 2.2 Chạy tính toán bảng lương (hỗ trợ tính toàn bộ hoặc nhóm mã nhân viên)
-  calculatePayroll: (id: number, employeeCodes?: string[] | null) => {
-    const body: Record<string, any> = {};
+  // 2.2 Kiểm tra nhân viên chưa phân nhóm trước khi tính lương
+  checkUnassignedGroups: (id: number, employeeCodes?: string[] | null) => {
+    const query = new URLSearchParams();
+    if (employeeCodes && employeeCodes.length > 0) {
+      employeeCodes.forEach((code) => {
+        if (code) query.append("employeeCodes", code);
+      });
+    }
+    const qs = query.toString() ? `?${query.toString()}` : "";
+    return payrollRequest<UnassignedGroupCheckResult>(`/periods/${id}/check-unassigned-groups${qs}`).then(
+      (res) => res.data
+    );
+  },
+
+  // 2.3 Chạy tính toán bảng lương (hỗ trợ tính toàn bộ hoặc nhóm mã nhân viên + xác nhận NV chưa phân nhóm)
+  calculatePayroll: (
+    id: number,
+    employeeCodes?: string[] | null,
+    confirmUnassignedEmployees = false
+  ) => {
+    const body: Record<string, any> = {
+      confirmUnassignedEmployees: Boolean(confirmUnassignedEmployees),
+    };
     if (employeeCodes && employeeCodes.length > 0) {
       body.employeeCodes = employeeCodes;
     }
@@ -177,7 +206,13 @@ export const payrollApi = {
         .filter(([, v]) => v !== undefined && v !== null && v !== "")
         .map(([k, v]) => [k, String(v)])
     );
-    return payrollRequest<PayrollMatrix>(`/periods/${id}/payroll-sheet?${query}`).then((res) => res.data);
+    return payrollRequest<PayrollMatrix>(`/periods/${id}/payroll-sheet?${query}`).then((res) => {
+      const data: any = res.data || {};
+      return {
+        ...data,
+        periodName: data.periodName ?? data.PeriodName ?? null,
+      } as PayrollMatrix;
+    });
   },
 
   // 2.7 Xuất file Excel Bảng lương chuẩn doanh nghiệp

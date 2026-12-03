@@ -24,6 +24,25 @@ export interface ApprovedTimesheet {
   payrollPeriodId: number | null;
 }
 
+export interface UnassignedGroupEmployee {
+  employeeCode: string;
+  fullName: string;
+  workingStatus?: "ACTIVE" | "TRANSFERRED" | "RESIGNED" | string;
+}
+
+export interface UnassignedGroupCheckResult {
+  payrollPeriodId: number;
+  projectId: number;
+  hasUnassignedEmployees: boolean;
+  unassignedCount: number;
+  unassignedEmployees: UnassignedGroupEmployee[];
+}
+
+export interface CalculatePayrollRequest {
+  employeeCodes?: string[] | null;
+  confirmUnassignedEmployees?: boolean;
+}
+
 export interface CalculationSummary {
   payrollPeriodId: number;
   periodCode: string;
@@ -38,6 +57,7 @@ export interface CalculationSummary {
 export interface PayrollPeriod {
   id: number;
   periodCode: string;
+  periodName?: string | null;
   projectId: number;
   projectCode: string;
   projectName: string;
@@ -183,6 +203,7 @@ export interface PayrollMatrixColumn {
 export interface PayrollMatrix {
   payrollPeriodId: number;
   periodCode: string;
+  periodName?: string | null;
   projectName: string;
   month: number;
   year: number;

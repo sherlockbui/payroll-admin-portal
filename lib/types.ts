@@ -424,6 +424,8 @@ export interface Employee {
   joinDate: string;
   resignationDate?: string;
   status: "active" | "resigned" | "probation";
+  workingStatus?: "ACTIVE" | "TRANSFERRED" | "RESIGNED" | string;
+  isCurrentProject?: boolean;
   groupId?: string;
   groupName?: string;
 }
@@ -2083,6 +2085,8 @@ export interface EmployeePolicySummaryDto {
 export interface EmployeePolicyListItemDto {
   employeeCode: string;
   employeeName: string;
+  workingStatus?: "ACTIVE" | "TRANSFERRED" | "RESIGNED" | string;
+  isCurrentProject?: boolean;
   policyGroupId?: number | null;
   policyGroupName?: string | null;
   basicSalary?: number | null;

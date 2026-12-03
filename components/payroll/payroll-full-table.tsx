@@ -422,6 +422,23 @@ export function PayrollFullTable({
                         );
                       }
 
+                      const isGroupUnassignedCell =
+                        typeof val === "string" && val.trim().toUpperCase() === "CHƯA PHÂN NHÓM";
+
+                      if (isGroupUnassignedCell) {
+                        return (
+                          <td
+                            key={col.key}
+                            className="whitespace-nowrap px-3 py-2 border-b text-xs text-left"
+                            title="Nhân viên chưa phân nhóm lao động — tạm tính lương = 0"
+                          >
+                            <span className="text-muted-foreground italic text-xs">
+                              Chưa phân nhóm
+                            </span>
+                          </td>
+                        );
+                      }
+
                       return (
                         <td
                           key={col.key}

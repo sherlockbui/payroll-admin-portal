@@ -2598,13 +2598,21 @@ export const handlers = [
   }),
 
   // 5. Project Employees
-  http.get("/api/web/payroll/projects/:projectId/employees", async ({ params }) => {
+  http.get("/api/web/payroll/projects/:projectId/employees", async ({ params, request }) => {
     await delay(250);
     const pId = String(params.projectId);
+    const url = new URL(request.url);
+    const workingStatusParam = url.searchParams.get("workingStatus")?.toUpperCase();
+    const isAssignedParam = url.searchParams.get("isAssigned");
+    const groupIdParam = url.searchParams.get("groupId");
+    const searchParam = (url.searchParams.get("search") || "").trim().toLowerCase();
+    const pageIndex = Math.max(1, Number(url.searchParams.get("pageIndex") || 1));
+    const pageSize = Math.max(1, Number(url.searchParams.get("pageSize") || 20));
+
     const database = readMockDatabase();
     const matchedProject = database.projects.find((p) => String(p.id) === pId || p.code === pId || (p.code === "JSS-ST" && pId === "1017") || (p.code === "KCV-NM" && pId === "1018"));
     const emps = database.employees.filter((e) => !matchedProject || e.projectId === matchedProject.id || pId === "all");
-    const items = emps.map((e) => ({
+    const allItems = emps.map((e) => ({
       employeeCode: e.code,
       fullName: e.name,
       gender: e.gender || "Nam",
@@ -2616,8 +2624,55 @@ export const handlers = [
       positionName: e.position || "Nhân viên",
       taxCode: (e as any).taxCode || "8090001122",
       idNumber: (e as any).idCard || "079090001122",
+      currentGroupId: (e as any).groupId ? Number((e as any).groupId) : null,
+      currentGroupName: (e as any).groupName || null,
+      workingStatus: e.status === "resigned" ? "RESIGNED" : "ACTIVE",
+      isCurrentProject: true,
     }));
-    return okV3(items);
+
+    const totalAllEmployees = allItems.length;
+    const totalAssignedEmployees = allItems.filter((i) => i.currentGroupId !== null).length;
+    const totalUnassignedEmployees = totalAllEmployees - totalAssignedEmployees;
+    const totalActiveEmployees = allItems.filter((i) => i.workingStatus === "ACTIVE").length;
+    const totalResignedEmployees = allItems.filter((i) => i.workingStatus === "RESIGNED").length;
+    const totalTransferredEmployees = allItems.filter((i) => i.workingStatus === "TRANSFERRED").length;
+
+    let filtered = allItems;
+    if (workingStatusParam && workingStatusParam !== "ALL") {
+      filtered = filtered.filter((i) => i.workingStatus === workingStatusParam);
+    }
+    if (isAssignedParam === "false") {
+      filtered = filtered.filter((i) => i.currentGroupId === null);
+    } else if (isAssignedParam === "true") {
+      filtered = filtered.filter((i) => i.currentGroupId !== null);
+    }
+    if (groupIdParam) {
+      filtered = filtered.filter((i) => String(i.currentGroupId ?? "") === groupIdParam);
+    }
+    if (searchParam) {
+      filtered = filtered.filter(
+        (i) =>
+          i.employeeCode.toLowerCase().includes(searchParam) ||
+          i.fullName.toLowerCase().includes(searchParam)
+      );
+    }
+
+    const totalRow = filtered.length;
+    const start = (pageIndex - 1) * pageSize;
+    const pagedItems = filtered.slice(start, start + pageSize);
+
+    return okV3({
+      items: pagedItems,
+      pageIndex,
+      pageSize,
+      totalRow,
+      totalAllEmployees,
+      totalAssignedEmployees,
+      totalUnassignedEmployees,
+      totalActiveEmployees,
+      totalResignedEmployees,
+      totalTransferredEmployees,
+    });
   }),
 
 
@@ -5110,6 +5165,44 @@ export const handlers = [
         data: { id: newId },
       });
     }
+  }),
+
+  // ================= 07. Payroll Engine — Check Unassigned Groups & Calculate =================
+  http.get("*/api/web/payroll/periods/:id/check-unassigned-groups", async ({ params }) => {
+    await delay(150);
+    return HttpResponse.json({
+      success: true,
+      data: {
+        payrollPeriodId: Number(params.id) || 0,
+        projectId: 1017,
+        hasUnassignedEmployees: false,
+        unassignedCount: 0,
+        unassignedEmployees: [],
+      },
+      message: "Tất cả nhân viên đã được phân nhóm lao động.",
+    });
+  }),
+
+  http.post("*/api/web/payroll/periods/:id/calculate", async ({ params, request }) => {
+    await delay(250);
+    const body = (await request.json().catch(() => ({}))) as {
+      employeeCodes?: string[] | null;
+      confirmUnassignedEmployees?: boolean;
+    };
+    return HttpResponse.json({
+      success: true,
+      data: {
+        payrollPeriodId: Number(params.id) || 0,
+        periodCode: `BL-${params.id}`,
+        totalCalculated: Array.isArray(body?.employeeCodes) ? body.employeeCodes.length : 10,
+        totalGross: 120000000,
+        totalNet: 108000000,
+        totalDeduction: 12000000,
+        executionTimeMs: 250,
+        calculatedAt: new Date().toISOString(),
+      },
+      message: "Tính toán bảng lương thành công.",
+    });
   }),
 ];
 
