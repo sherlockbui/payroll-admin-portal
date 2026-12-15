@@ -1385,7 +1385,7 @@ export function FormulaTab({ projectId }: { projectId: string; embedded?: boolea
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <GripVertical className="w-3.5 h-3.5 text-muted/60 shrink-0 cursor-grab" />
-                          <span className="truncate py-0.5 leading-normal">{item.name}</span>
+                          <span className="py-0.5 leading-snug break-words">{item.name}</span>
                         </div>
 
                         {isAdded ? (
@@ -1439,7 +1439,7 @@ export function FormulaTab({ projectId }: { projectId: string; embedded?: boolea
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <GripVertical className="w-3.5 h-3.5 text-muted/60 shrink-0 cursor-grab" />
-                          <span className="truncate py-0.5 leading-normal">{item.name}</span>
+                          <span className="py-0.5 leading-snug break-words">{item.name}</span>
                         </div>
 
                         {isAdded ? (
@@ -1498,7 +1498,7 @@ export function FormulaTab({ projectId }: { projectId: string; embedded?: boolea
                               className={`w-1.5 h-1.5 rounded-full shrink-0 ${hasValue ? "bg-emerald-500" : "bg-amber-500 animate-pulse"
                                 }`}
                             />
-                            <span className="truncate py-0.5 leading-normal text-foreground group-hover:text-primary transition-colors">
+                            <span className="py-0.5 leading-snug break-words text-foreground group-hover:text-primary transition-colors">
                               {param.name}
                             </span>
                           </div>
@@ -1701,7 +1701,7 @@ export function FormulaTab({ projectId }: { projectId: string; embedded?: boolea
                                     title={`Kéo để đổi thứ tự: ${item.name}`}
                                   >
                                     <GripVertical className={cn("w-3.5 h-3.5 text-emerald-500/70 shrink-0 cursor-grab active:cursor-grabbing hover:text-emerald-500", (draggedItem || draggedStructureItem) && "pointer-events-none")} />
-                                    <span className={cn("truncate py-0.5 leading-normal", (draggedItem || draggedStructureItem) && "pointer-events-none")}>{item.name}</span>
+                                    <span className={cn("py-0.5 leading-snug break-words", (draggedItem || draggedStructureItem) && "pointer-events-none")}>{item.name}</span>
 
                                     <button
                                       type="button"
@@ -1891,7 +1891,7 @@ export function FormulaTab({ projectId }: { projectId: string; embedded?: boolea
                                     title={`Kéo để đổi thứ tự: ${item.name}`}
                                   >
                                     <GripVertical className={cn("w-3.5 h-3.5 text-rose-500/70 shrink-0 cursor-grab active:cursor-grabbing hover:text-rose-500", (draggedItem || draggedStructureItem) && "pointer-events-none")} />
-                                    <span className={cn("truncate py-0.5 leading-normal", (draggedItem || draggedStructureItem) && "pointer-events-none")}>{item.name}</span>
+                                    <span className={cn("py-0.5 leading-snug break-words", (draggedItem || draggedStructureItem) && "pointer-events-none")}>{item.name}</span>
 
                                     <button
                                       type="button"
@@ -2057,7 +2057,7 @@ export function FormulaTab({ projectId }: { projectId: string; embedded?: boolea
                                 {String(idx + 1).padStart(2, "0")}
                               </span>
                               <div className="min-w-0">
-                                <strong className="text-sm font-bold text-foreground truncate py-0.5 leading-normal">{formula.name}</strong>
+                                <strong className="text-sm font-bold text-foreground py-0.5 leading-snug break-words">{formula.name}</strong>
                               </div>
                               <Badge tone={isIncome ? "success" : formula.category === "deduction" ? "danger" : "info"}>
                                 {categoryLabels[formula.category]}

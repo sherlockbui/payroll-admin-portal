@@ -2052,8 +2052,10 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .formula-var-pill {
   display: inline-flex !important;
   align-items: center !important;
-  height: 26px !important;
-  padding: 0 10px !important;
+  min-height: 26px !important;
+  height: auto !important;
+  padding: 3px 10px !important;
+  line-height: 1.35 !important;
   border-radius: 8px !important;
   background-color: var(--card) !important;
   color: var(--foreground) !important;
@@ -2062,7 +2064,8 @@ button:disabled { cursor: not-allowed; opacity: .5; }
   font-weight: 650 !important;
   box-shadow: var(--shadow-2xs) !important;
   user-select: none !important;
-  white-space: nowrap !important;
+  white-space: normal !important;
+  word-break: break-word !important;
 }
 
 .smart-pill-number {

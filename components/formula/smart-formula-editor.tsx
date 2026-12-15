@@ -310,7 +310,7 @@ export function SmartFormulaEditor({
         {mentionState.isOpen && (
           <div
             ref={mentionDropdownRef}
-            className="absolute left-6 top-full mt-1.5 z-50 w-72 max-w-[90vw] rounded-xl bg-card border border-border shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+            className="absolute left-6 top-full mt-1.5 z-50 w-[26rem] max-w-[92vw] rounded-xl bg-card border border-border shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
           >
             <div className="px-3 py-2 bg-secondary/70 border-b border-border/80 flex items-center justify-between text-[11px] font-semibold text-foreground">
               <span className="flex items-center gap-1.5">
@@ -338,20 +338,20 @@ export function SmartFormulaEditor({
                         e.preventDefault();
                         selectMentionVariable(v);
                       }}
-                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 ${isSelected
+                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 ${isSelected
                         ? "bg-primary text-white font-medium"
                         : "hover:bg-secondary text-foreground"
                         }`}
                     >
-                      <div className="flex items-center gap-1.5 truncate">
+                      <div className="flex items-start gap-1.5 min-w-0">
                         <span
-                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${isSelected ? "bg-white" : "bg-primary"
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${isSelected ? "bg-white" : "bg-primary"
                             }`}
                         />
-                        <span className="font-semibold truncate py-0.5 leading-normal">{v.name}</span>
+                        <span className="font-semibold leading-snug break-words">{v.name}</span>
                       </div>
                       <span
-                        className={`text-[10px] font-mono shrink-0 ${isSelected ? "text-white/80" : "text-muted-foreground"
+                        className={`text-[10px] font-mono shrink-0 mt-0.5 ${isSelected ? "text-white/80" : "text-muted-foreground"
                           }`}
                       >
                         {v.code}
@@ -381,8 +381,8 @@ export function SmartFormulaEditor({
       {/* 3. Unified Workspace: Variable Catalog & Calculator Keypad combined into 1 single card */}
       <div className="rounded-xl bg-secondary/30 border border-border p-3.5">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
-          {/* Left Column: Variable Catalog (md:col-span-7) */}
-          <div className="md:col-span-7 flex flex-col space-y-2.5">
+          {/* Left Column: Variable Catalog (md:col-span-8) */}
+          <div className="md:col-span-8 flex flex-col space-y-2.5">
             <div className="flex items-center justify-between pb-0.5 shrink-0">
               <strong className="text-xs font-bold text-foreground">
                 Danh mục biến số
@@ -411,7 +411,7 @@ export function SmartFormulaEditor({
               )}
             </label>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 flex-1 min-h-[175px] max-h-[195px] overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 flex-1 min-h-[185px] max-h-[240px] overflow-y-auto content-start pr-1">
               {availableVariables.length === 0 ? (
                 <div className="col-span-2 text-center py-6 text-xs text-muted-foreground italic">
                   Không tìm thấy biến số nào phù hợp với từ khóa &ldquo;{varSearch}&rdquo;
@@ -421,18 +421,19 @@ export function SmartFormulaEditor({
                   <button
                     key={v.code}
                     type="button"
+                    title={`${v.name} (${v.code})`}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => insertAtCursor(`{${v.name}} `)}
-                    className="px-2.5 py-1.5 rounded-lg bg-card hover:bg-primary/5 hover:border-primary/40 hover:text-primary border border-border text-left transition-all text-xs active:scale-[0.98] shadow-2xs flex items-center justify-between gap-1.5 group"
+                    className="px-2.5 py-2 rounded-lg bg-card hover:bg-primary/5 hover:border-primary/40 hover:text-primary border border-border text-left transition-all text-xs active:scale-[0.98] shadow-2xs flex items-start justify-between gap-1.5 group"
                   >
-                    <div className="flex items-center gap-1.5 truncate">
+                    <div className="flex items-start gap-1.5 min-w-0">
                       {v.group === "custom" || v.isCustom ? (
-                        <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" title="Tham số đầu vào" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0 mt-1.5" title="Tham số đầu vào" />
                       ) : null}
-                      <span className="font-semibold truncate py-0.5 leading-normal group-hover:text-primary">{v.name}</span>
+                      <span className="font-semibold leading-snug break-words group-hover:text-primary">{v.name}</span>
                     </div>
                     {v.group === "custom" || v.isCustom ? (
-                      <span className="text-[9px] font-semibold text-primary bg-primary/10 border border-primary/20 px-1 rounded shrink-0">
+                      <span className="text-[9px] font-semibold text-primary bg-primary/10 border border-primary/20 px-1 py-0.5 rounded shrink-0 mt-0.5">
                         Tham số
                       </span>
                     ) : null}
@@ -442,8 +443,8 @@ export function SmartFormulaEditor({
             </div>
           </div>
 
-          {/* Right Column: Calculator Keypad (md:col-span-5 with vertical divider) */}
-          <div className="md:col-span-5 md:pl-4 md:border-l md:border-border flex flex-col space-y-2 pt-3 md:pt-0 border-t md:border-t-0 border-border justify-between">
+          {/* Right Column: Calculator Keypad (md:col-span-4 with vertical divider) */}
+          <div className="md:col-span-4 md:pl-4 md:border-l md:border-border flex flex-col space-y-2 pt-3 md:pt-0 border-t md:border-t-0 border-border justify-between">
             <div className="flex items-center justify-between pb-0.5 shrink-0">
               <strong className="text-xs font-bold text-foreground">
                 Bàn phím máy tính
